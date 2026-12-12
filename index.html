@@ -45,6 +45,10 @@
       flex-direction: column;
       gap: 8px;
     }
+    .input-wrapper {
+      position: relative;
+      width: 100%;
+    }
     input[type="text"] {
       width: 100%;
       padding: 12px;
@@ -55,6 +59,42 @@
     }
     input[type="text"]:focus {
       border-color: #2563eb;
+    }
+    .sugerencias {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      right: 0;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      max-height: 220px;
+      overflow-y: auto;
+      z-index: 1000;
+      box-shadow: 0 6px 12px rgba(0,0,0,0.12);
+      display: none;
+    }
+    .sugerencia-item {
+      padding: 10px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      cursor: pointer;
+    }
+    .sugerencia-item:last-child {
+      border-bottom: none;
+    }
+    .sugerencia-item:active, .sugerencia-item:hover {
+      background: #eff6ff;
+    }
+    .sug-nombre {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .sug-leader {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 2px;
     }
     .botones {
       display: grid;
@@ -153,21 +193,104 @@
 
     <div class="buscador-box">
       <div class="fila-input">
-        <input id="txtBuscar" type="text" placeholder="Escribe LEADER o NOMBRE..." onkeydown="if(event.key==='Enter') buscar()">
+        <div class="input-wrapper">
+          <input id="txtBuscar" type="text" autocomplete="off" placeholder="Escribe LEADER o NOMBRE..." 
+                 oninput="filtrarSugerencias()" 
+                 onkeydown="if(event.key==='Enter'){ ocultarSugerencias(); buscar(); }">
+          <div id="listaSugerencias" class="sugerencias"></div>
+        </div>
         <div class="botones">
-          <button class="btn-buscar" onclick="buscar()">Buscar</button>
+          <button class="btn-buscar" onclick="ocultarSugerencias(); buscar();">Buscar</button>
           <button class="btn-limpiar" onclick="limpiar()">Limpiar</button>
         </div>
       </div>
     </div>
 
-    <div id="estado" class="estado">Ingresa un LEADER o NOMBRE y pulsa Buscar.</div>
+    <div id="estado" class="estado">Cargando catálogo de líderes...</div>
     <div id="resultados"></div>
   </div>
 
   <script>
     const API_URL = "https://script.google.com/macros/s/AKfycbxNaizuT_y5u5A3AbaJfSzavw8aq1Xsbtxs7ff8Rvs8dOFuBhKqoPt8ILN6lLan85EC/exec";
     const USAR_JSONP = true;
+    let catalogoLideres = [];
+
+    // Cargar lista rápida al abrir la web
+    window.onload = function() {
+      if (!API_URL || API_URL.indexOf("PEGA_AQUI") === 0) {
+        document.getElementById("estado").textContent = "Configura API_URL en index.html.";
+        return;
+      }
+
+      const params = { accion: "lista" };
+      const onOk = function(resp) {
+        if (resp && resp.ok && resp.lista) {
+          catalogoLideres = resp.lista;
+          document.getElementById("estado").textContent = "Listo (" + catalogoLideres.length + " registros). Escribe para filtrar.";
+        } else {
+          document.getElementById("estado").textContent = "Ingresa un LEADER o NOMBRE y pulsa Buscar.";
+        }
+      };
+      const onErr = function() {
+        document.getElementById("estado").textContent = "Ingresa un LEADER o NOMBRE y pulsa Buscar.";
+      };
+
+      if (USAR_JSONP) consultarJSONP(params, onOk, onErr);
+      else consultarFetch(params, onOk, onErr);
+    };
+
+    // Filtrar en tiempo real al escribir
+    function filtrarSugerencias() {
+      const texto = document.getElementById("txtBuscar").value.trim().toLowerCase();
+      const caja = document.getElementById("listaSugerencias");
+
+      if (texto.length < 2 || !catalogoLideres.length) {
+        caja.style.display = "none";
+        return;
+      }
+
+      const coincidencias = catalogoLideres.filter(function(item) {
+        return (item.nombre && item.nombre.toLowerCase().includes(texto)) ||
+               (item.leader && item.leader.toLowerCase().includes(texto));
+      }).slice(0, 15); // Máximo 15 sugerencias para no saturar pantalla
+
+      if (!coincidencias.length) {
+        caja.style.display = "none";
+        return;
+      }
+
+      caja.innerHTML = "";
+      coincidencias.forEach(function(item) {
+        const div = document.createElement("div");
+        div.className = "sugerencia-item";
+        
+        const principal = item.nombre || item.leader;
+        const secundario = item.nombre && item.leader ? ("LEADER: " + item.leader) : "";
+
+        div.innerHTML = '<div class="sug-nombre">' + esc(principal) + '</div>' +
+                        (secundario ? '<div class="sug-leader">' + esc(secundario) + '</div>' : '');
+
+        div.onclick = function() {
+          document.getElementById("txtBuscar").value = principal;
+          ocultarSugerencias();
+          buscar();
+        };
+        caja.appendChild(div);
+      });
+
+      caja.style.display = "block";
+    }
+
+    function ocultarSugerencias() {
+      document.getElementById("listaSugerencias").style.display = "none";
+    }
+
+    // Cerrar lista si toca fuera del buscador
+    document.addEventListener("click", function(e) {
+      if (!e.target.closest(".input-wrapper")) {
+        ocultarSugerencias();
+      }
+    });
 
     function buscar() {
       const termino = document.getElementById("txtBuscar").value;
@@ -175,27 +298,24 @@
       const cont = document.getElementById("resultados");
 
       cont.innerHTML = "";
+      estado.textContent = "Consultando detalles...";
 
-      if (!API_URL || API_URL.indexOf("PEGA_AQUI") === 0) {
-        estado.textContent = "Configura API_URL en index.html antes de consultar.";
-        return;
-      }
-
-      estado.textContent = "Consultando...";
-
-      if (USAR_JSONP) {
-        consultarJSONP(termino, manejarRespuesta, manejarError);
-      } else {
-        consultarFetch(termino, manejarRespuesta, manejarError);
-      }
+      const params = { accion: "buscar", q: termino };
+      if (USAR_JSONP) consultarJSONP(params, manejarRespuesta, manejarError);
+      else consultarFetch(params, manejarRespuesta, manejarError);
     }
 
-    function consultarFetch(termino, onOk, onErr) {
+    function construirUrl(paramsObj) {
       const sep = API_URL.indexOf("?") === -1 ? "?" : "&";
-      const url = API_URL + sep + "q=" + encodeURIComponent(termino);
+      const query = Object.keys(paramsObj)
+        .map(k => encodeURIComponent(k) + "=" + encodeURIComponent(paramsObj[k]))
+        .join("&");
+      return API_URL + sep + query;
+    }
 
-      fetch(url, { method: "GET" })
-        .then(function(res) {
+    function consultarFetch(paramsObj, onOk, onErr) {
+      fetch(construirUrl(paramsObj), { method: "GET" })
+        .then(res => {
           if (!res.ok) throw new Error("HTTP " + res.status);
           return res.json();
         })
@@ -203,7 +323,7 @@
         .catch(onErr);
     }
 
-    function consultarJSONP(termino, onOk, onErr) {
+    function consultarJSONP(paramsObj, onOk, onErr) {
       const cbName = "cbCierre_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
       const script = document.createElement("script");
       let completado = false;
@@ -234,12 +354,12 @@
         if (!completado) {
           completado = true;
           limpiarScript();
-          onErr(new Error("No se pudo cargar el script desde el servidor."));
+          onErr(new Error("No se pudo conectar con el servidor."));
         }
       };
 
-      const sep = API_URL.indexOf("?") === -1 ? "?" : "&";
-      script.src = API_URL + sep + "q=" + encodeURIComponent(termino) + "&callback=" + encodeURIComponent(cbName);
+      paramsObj.callback = cbName;
+      script.src = construirUrl(paramsObj);
       document.body.appendChild(script);
     }
 
@@ -297,8 +417,9 @@
 
     function limpiar() {
       document.getElementById("txtBuscar").value = "";
+      ocultarSugerencias();
       document.getElementById("resultados").innerHTML = "";
-      document.getElementById("estado").textContent = "Ingresa un LEADER o NOMBRE y pulsa Buscar.";
+      document.getElementById("estado").textContent = "Escribe para filtrar o buscar.";
       document.getElementById("txtBuscar").focus();
     }
 
