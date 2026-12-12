@@ -126,7 +126,7 @@
       background: #ffffff;
       border-radius: 12px;
       padding: 14px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       box-shadow: 0 1px 3px rgba(0,0,0,0.08);
       border-left: 4px solid #2563eb;
     }
@@ -136,7 +136,7 @@
       align-items: flex-start;
       gap: 8px;
       padding-bottom: 10px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       border-bottom: 1px solid #e2e8f0;
     }
     .titulo-reg {
@@ -159,18 +159,89 @@
       text-align: right;
       white-space: nowrap;
     }
+
+    /* Rectángulos elegantes por tramo */
+    .rect-seccion {
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin: 10px 0;
+    }
+    .rect-prepago {
+      background: #eff6ff;
+      border: 1.5px solid #93c5fd;
+    }
+    .rect-postpago {
+      background: #eef2ff;
+      border: 1.5px solid #a5b4fc;
+    }
+    .rect-urm2 {
+      background: #faf5ff;
+      border: 1.5px solid #d8b4fe;
+    }
+    .rect-titulo {
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 6px;
+      padding-bottom: 4px;
+    }
+    .rect-prepago .rect-titulo {
+      color: #1e40af;
+      border-bottom: 1px solid #bfdbfe;
+    }
+    .rect-postpago .rect-titulo {
+      color: #3730a3;
+      border-bottom: 1px solid #c7d2fe;
+    }
+    .rect-urm2 .rect-titulo {
+      color: #6b21a8;
+      border-bottom: 1px solid #e9d5ff;
+    }
+
     .fila-dato {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       gap: 10px;
-      padding: 6px 0;
-      border-bottom: 1px dashed #f1f5f9;
+      padding: 6px 8px;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.35);
       font-size: 13px;
+      border-radius: 6px;
     }
     .fila-dato:last-child {
       border-bottom: none;
     }
+
+    /* Sombras elegantes para BONO e INGRESO */
+    .resaltado-bono {
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      border-bottom: 1px solid #fcd34d !important;
+      margin: 4px 0;
+    }
+    .resaltado-bono .etiqueta {
+      color: #92400e;
+      font-weight: 700;
+    }
+    .resaltado-bono .valor {
+      color: #78350f;
+    }
+
+    .resaltado-ingreso {
+      background: #d1fae5;
+      border: 1px solid #6ee7b7;
+      border-bottom: 1px solid #6ee7b7 !important;
+      margin: 4px 0;
+    }
+    .resaltado-ingreso .etiqueta {
+      color: #065f46;
+      font-weight: 700;
+    }
+    .resaltado-ingreso .valor {
+      color: #064e3b;
+    }
+
     .etiqueta {
       color: #475569;
       font-weight: 600;
@@ -215,7 +286,6 @@
     const USAR_JSONP = true;
     let catalogoLideres = [];
 
-    // Cargar lista rápida al abrir la web
     window.onload = function() {
       if (!API_URL || API_URL.indexOf("PEGA_AQUI") === 0) {
         document.getElementById("estado").textContent = "Configura API_URL en index.html.";
@@ -239,7 +309,6 @@
       else consultarFetch(params, onOk, onErr);
     };
 
-    // Filtrar en tiempo real al escribir
     function filtrarSugerencias() {
       const texto = document.getElementById("txtBuscar").value.trim().toLowerCase();
       const caja = document.getElementById("listaSugerencias");
@@ -252,7 +321,7 @@
       const coincidencias = catalogoLideres.filter(function(item) {
         return (item.nombre && item.nombre.toLowerCase().includes(texto)) ||
                (item.leader && item.leader.toLowerCase().includes(texto));
-      }).slice(0, 15); // Máximo 15 sugerencias para no saturar pantalla
+      }).slice(0, 15);
 
       if (!coincidencias.length) {
         caja.style.display = "none";
@@ -285,7 +354,6 @@
       document.getElementById("listaSugerencias").style.display = "none";
     }
 
-    // Cerrar lista si toca fuera del buscador
     document.addEventListener("click", function(e) {
       if (!e.target.closest(".input-wrapper")) {
         ocultarSugerencias();
@@ -363,6 +431,99 @@
       document.body.appendChild(script);
     }
 
+    function normEtiqueta(txt) {
+      return String(txt || "").replace(/\s+/g, " ").trim().toUpperCase();
+    }
+
+    function renderFilaCampo(c) {
+      const etqNorm = normEtiqueta(c.etiqueta);
+      let extraClass = "";
+
+      if (etqNorm.indexOf("BONO") !== -1) {
+        extraClass = " resaltado-bono";
+      } else if (etqNorm.indexOf("INGRESO") !== -1) {
+        extraClass = " resaltado-ingreso";
+      }
+
+      return '<div class="fila-dato' + extraClass + '">' +
+        '<span class="etiqueta">' + esc(c.etiqueta) + '</span>' +
+        '<span class="valor">' + esc(c.valor === "" ? "-" : c.valor) + '</span>' +
+      '</div>';
+    }
+
+    function renderizarCamposConRectangulos(campos) {
+      let html = "";
+      let i = 0;
+
+      while (i < campos.length) {
+        const etq = normEtiqueta(campos[i].etiqueta);
+
+        // 1. Rectángulo PREPAGO: desde UR hasta TOTAL PREPAGO
+        if (etq === "UR") {
+          let fin = i;
+          while (fin < campos.length && normEtiqueta(campos[fin].etiqueta) !== "TOTAL PREPAGO") {
+            fin++;
+          }
+          const hastaIdx = fin < campos.length ? fin : campos.length - 1;
+
+          html += '<div class="rect-seccion rect-prepago">' +
+            '<div class="rect-titulo">Prepago (UR a Total Prepago)</div>';
+          for (let k = i; k <= hastaIdx; k++) {
+            html += renderFilaCampo(campos[k]);
+          }
+          html += '</div>';
+          i = hastaIdx + 1;
+          continue;
+        }
+
+        // 2. Rectángulo POSTPAGO: desde OSS hasta TOTAL POSTPAGO
+        if (etq === "OSS") {
+          let fin = i;
+          while (fin < campos.length && normEtiqueta(campos[fin].etiqueta) !== "TOTAL POSTPAGO") {
+            fin++;
+          }
+          const hastaIdx = fin < campos.length ? fin : campos.length - 1;
+
+          html += '<div class="rect-seccion rect-postpago">' +
+            '<div class="rect-titulo">Postpago (OSS a Total Postpago)</div>';
+          for (let k = i; k <= hastaIdx; k++) {
+            html += renderFilaCampo(campos[k]);
+          }
+          html += '</div>';
+          i = hastaIdx + 1;
+          continue;
+        }
+
+        // 3. Rectángulo URM2: desde URM2 hasta BONO URM2 (o BONO URM)
+        if (etq === "URM2") {
+          let fin = i;
+          while (fin < campos.length) {
+            const actualNorm = normEtiqueta(campos[fin].etiqueta);
+            if (actualNorm === "BONO URM2" || actualNorm === "BONO URM") {
+              break;
+            }
+            fin++;
+          }
+          const hastaIdx = fin < campos.length ? fin : campos.length - 1;
+
+          html += '<div class="rect-seccion rect-urm2">' +
+            '<div class="rect-titulo">URM2 y Bono</div>';
+          for (let k = i; k <= hastaIdx; k++) {
+            html += renderFilaCampo(campos[k]);
+          }
+          html += '</div>';
+          i = hastaIdx + 1;
+          continue;
+        }
+
+        // Campos normales fuera de esos tres tramos
+        html += renderFilaCampo(campos[i]);
+        i++;
+      }
+
+      return html;
+    }
+
     function manejarRespuesta(resp) {
       const estado = document.getElementById("estado");
       const cont = document.getElementById("resultados");
@@ -398,12 +559,7 @@
           (resumenPago ? '<div class="badge-pago">' + esc(resumenPago) + '</div>' : '') +
         '</div>';
 
-        (item.campos || []).forEach(function(c) {
-          html += '<div class="fila-dato">' +
-            '<span class="etiqueta">' + esc(c.etiqueta) + '</span>' +
-            '<span class="valor">' + esc(c.valor === "" ? "-" : c.valor) + '</span>' +
-          '</div>';
-        });
+        html += renderizarCamposConRectangulos(item.campos || []);
 
         card.innerHTML = html;
         cont.appendChild(card);
