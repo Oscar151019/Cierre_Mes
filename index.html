@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
   <title>Consulta Cierre</title>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -49,7 +50,8 @@
       position: relative;
       width: 100%;
     }
-    input[type="text"] {
+    input[type="text"],
+    input[type="tel"] {
       width: 100%;
       padding: 12px;
       font-size: 16px;
@@ -57,7 +59,8 @@
       border-radius: 8px;
       outline: none;
     }
-    input[type="text"]:focus {
+    input[type="text"]:focus,
+    input[type="tel"]:focus {
       border-color: #2563eb;
     }
     .sugerencias {
@@ -101,6 +104,12 @@
       grid-template-columns: 2fr 1fr;
       gap: 8px;
     }
+    .fila-wa {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 8px;
+      margin-top: 2px;
+    }
     button {
       padding: 12px;
       font-size: 15px;
@@ -116,6 +125,11 @@
     .btn-limpiar {
       background: #e2e8f0;
       color: #1e293b;
+    }
+    .btn-wa {
+      background: #16a34a;
+      color: #ffffff;
+      font-size: 14px;
     }
     .estado {
       font-size: 13px;
@@ -274,6 +288,10 @@
           <button class="btn-buscar" onclick="ocultarSugerencias(); buscar();">Buscar</button>
           <button class="btn-limpiar" onclick="limpiar()">Limpiar</button>
         </div>
+        <div class="fila-wa">
+          <input id="txtWhatsapp" type="tel" autocomplete="off" placeholder="N° WhatsApp (ej. 51999888777)">
+          <button class="btn-wa" onclick="enviarImagenWhatsApp()">Enviar por WhatsApp</button>
+        </div>
       </div>
     </div>
 
@@ -371,6 +389,77 @@
       const params = { accion: "buscar", q: termino };
       if (USAR_JSONP) consultarJSONP(params, manejarRespuesta, manejarError);
       else consultarFetch(params, manejarRespuesta, manejarError);
+    }
+
+    function enviarImagenWhatsApp() {
+      const estado = document.getElementById("estado");
+      const objetivo = document.querySelector(".tarjeta") || document.getElementById("resultados");
+
+      if (!objetivo || !objetivo.innerHTML.trim()) {
+        estado.textContent = "Primero busca un registro para generar la imagen.";
+        return;
+      }
+
+      if (typeof html2canvas !== "function") {
+        estado.textContent = "No cargó la librería de captura. Revisa tu conexión a internet.";
+        return;
+      }
+
+      const numeroLimpio = String(document.getElementById("txtWhatsapp").value || "").replace(/\D+/g, "");
+      const consultaTexto = String(document.getElementById("txtBuscar").value || "").trim();
+      const mensajeWa = encodeURIComponent(
+        consultaTexto ? ("Detalle de cierre: " + consultaTexto) : "Detalle de cierre consultado"
+      );
+
+      estado.textContent = "Generando imagen del resultado...";
+
+      html2canvas(objetivo, { scale: 2, backgroundColor: "#f1f5f9", useCORS: true })
+        .then(function(canvas) {
+          canvas.toBlob(function(blob) {
+            if (!blob) {
+              estado.textContent = "No se pudo crear el archivo de imagen.";
+              return;
+            }
+
+            const nombreArchivo = "cierre_" + (consultaTexto ? consultaTexto.replace(/[^a-zA-Z0-9_-]/g, "_") : "resultado") + ".png";
+            const archivoPng = new File([blob], nombreArchivo, { type: "image/png" });
+
+            // En celulares compatibles, abre el menú nativo para elegir WhatsApp con la imagen adjunta
+            if (navigator.canShare && navigator.canShare({ files: [archivoPng] })) {
+              navigator.share({
+                files: [archivoPng],
+                title: "Consulta de Cierre",
+                text: consultaTexto ? ("Detalle de cierre: " + consultaTexto) : "Detalle de cierre"
+              }).then(function() {
+                if (numeroLimpio) {
+                  window.open("https://wa.me/" + numeroLimpio + "?text=" + mensajeWa, "_blank");
+                }
+                estado.textContent = "Imagen lista para enviar por WhatsApp.";
+              }).catch(function() {
+                estado.textContent = "Envío cancelado.";
+              });
+            } else {
+              // Descarga el PNG y abre wa.me (con número si se ingresó)
+              const url = URL.createObjectURL(blob);
+              const enlace = document.createElement("a");
+              enlace.href = url;
+              enlace.download = nombreArchivo;
+              document.body.appendChild(enlace);
+              enlace.click();
+              document.body.removeChild(enlace);
+              setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+
+              const waUrl = numeroLimpio
+                ? ("https://wa.me/" + numeroLimpio + "?text=" + mensajeWa)
+                : ("https://wa.me/?text=" + mensajeWa);
+              window.open(waUrl, "_blank");
+              estado.textContent = "Imagen descargada. Adjúntala en el chat de WhatsApp abierto.";
+            }
+          }, "image/png");
+        })
+        .catch(function(err) {
+          estado.textContent = "Error al capturar: " + (err && err.message ? err.message : err);
+        });
     }
 
     function construirUrl(paramsObj) {
@@ -516,7 +605,6 @@
           continue;
         }
 
-        // Campos normales fuera de esos tres tramos
         html += renderFilaCampo(campos[i]);
         i++;
       }
