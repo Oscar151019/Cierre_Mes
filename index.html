@@ -136,6 +136,38 @@
       color: #475569;
       margin: 0 4px 10px 4px;
     }
+    .confirmacion-wa {
+      display: none;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-left: 4px solid #16a34a;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .confirmacion-wa p {
+      margin: 0 0 8px 0;
+      font-size: 13px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .confirmacion-wa-botones {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-wa-si {
+      background: #16a34a;
+      color: #ffffff;
+      padding: 9px 14px;
+      font-size: 13px;
+    }
+    .btn-wa-no {
+      background: #e2e8f0;
+      color: #1e293b;
+      padding: 9px 14px;
+      font-size: 13px;
+    }
     .tarjeta {
       background: #ffffff;
       border-radius: 12px;
@@ -279,23 +311,30 @@
     <div class="buscador-box">
       <div class="fila-input">
         <div class="input-wrapper">
-          <input id="txtBuscar" type="text" autocomplete="off" placeholder="Escribe LEADER o NOMBRE..." 
-                 oninput="filtrarSugerencias()" 
+          <input id="txtBuscar" type="text" autocomplete="off" placeholder="Escribe LEADER o NOMBRE..."
+                 oninput="filtrarSugerencias()"
                  onkeydown="if(event.key==='Enter'){ ocultarSugerencias(); buscar(); }">
           <div id="listaSugerencias" class="sugerencias"></div>
         </div>
         <div class="botones">
-          <button class="btn-buscar" onclick="ocultarSugerencias(); buscar();">Buscar</button>
-          <button class="btn-limpiar" onclick="limpiar()">Limpiar</button>
+          <button type="button" class="btn-buscar" onclick="ocultarSugerencias(); buscar();">Buscar</button>
+          <button type="button" class="btn-limpiar" onclick="limpiar()">Limpiar</button>
         </div>
         <div class="fila-wa">
           <input id="txtWhatsapp" type="tel" autocomplete="off" placeholder="N° WhatsApp (ej. 51999888777)">
-          <button class="btn-wa" onclick="enviarImagenWhatsApp()">Enviar por WhatsApp</button>
+          <button type="button" class="btn-wa" onclick="enviarImagenWhatsApp()">Enviar por WhatsApp</button>
         </div>
       </div>
     </div>
 
     <div id="estado" class="estado">Cargando catálogo de líderes...</div>
+    <div id="confirmacionWa" class="confirmacion-wa">
+      <p id="textoConfirmacionWa">Imagen descargada. ¿Deseas abrir WhatsApp para enviarla?</p>
+      <div class="confirmacion-wa-botones">
+        <button type="button" class="btn-wa-si" onclick="confirmarAbrirWhatsApp()">Sí, abrir WhatsApp</button>
+        <button type="button" class="btn-wa-no" onclick="ocultarConfirmacionWa()">Solo descargar</button>
+      </div>
+    </div>
     <div id="resultados"></div>
   </div>
 
@@ -303,6 +342,7 @@
     const API_URL = "https://script.google.com/macros/s/AKfycbxNaizuT_y5u5A3AbaJfSzavw8aq1Xsbtxs7ff8Rvs8dOFuBhKqoPt8ILN6lLan85EC/exec";
     const USAR_JSONP = true;
     let catalogoLideres = [];
+    let urlWhatsAppPendiente = "";
 
     window.onload = function() {
       if (!API_URL || API_URL.indexOf("PEGA_AQUI") === 0) {
@@ -350,7 +390,7 @@
       coincidencias.forEach(function(item) {
         const div = document.createElement("div");
         div.className = "sugerencia-item";
-        
+
         const principal = item.nombre || item.leader;
         const secundario = item.nombre && item.leader ? ("LEADER: " + item.leader) : "";
 
@@ -378,11 +418,25 @@
       }
     });
 
+    function ocultarConfirmacionWa() {
+      urlWhatsAppPendiente = "";
+      const box = document.getElementById("confirmacionWa");
+      if (box) box.style.display = "none";
+    }
+
+    function confirmarAbrirWhatsApp() {
+      if (urlWhatsAppPendiente) {
+        window.open(urlWhatsAppPendiente, "_blank");
+      }
+      ocultarConfirmacionWa();
+    }
+
     function buscar() {
       const termino = document.getElementById("txtBuscar").value;
       const estado = document.getElementById("estado");
       const cont = document.getElementById("resultados");
 
+      ocultarConfirmacionWa();
       cont.innerHTML = "";
       estado.textContent = "Consultando detalles...";
 
@@ -394,6 +448,8 @@
     function enviarImagenWhatsApp() {
       const estado = document.getElementById("estado");
       const objetivo = document.querySelector(".tarjeta") || document.getElementById("resultados");
+
+      ocultarConfirmacionWa();
 
       if (!objetivo || !objetivo.innerHTML.trim()) {
         estado.textContent = "Primero busca un registro para generar la imagen.";
@@ -411,7 +467,11 @@
         consultaTexto ? ("Detalle de cierre: " + consultaTexto) : "Detalle de cierre consultado"
       );
 
-      estado.textContent = "Generando imagen del resultado...";
+      urlWhatsAppPendiente = numeroLimpio
+        ? ("https://wa.me/" + numeroLimpio + "?text=" + mensajeWa)
+        : ("https://wa.me/?text=" + mensajeWa);
+
+      estado.textContent = "Generando y descargando imagen...";
 
       html2canvas(objetivo, { scale: 2, backgroundColor: "#f1f5f9", useCORS: true })
         .then(function(canvas) {
@@ -422,39 +482,19 @@
             }
 
             const nombreArchivo = "cierre_" + (consultaTexto ? consultaTexto.replace(/[^a-zA-Z0-9_-]/g, "_") : "resultado") + ".png";
-            const archivoPng = new File([blob], nombreArchivo, { type: "image/png" });
+            const url = URL.createObjectURL(blob);
+            const enlace = document.createElement("a");
+            enlace.href = url;
+            enlace.download = nombreArchivo;
+            document.body.appendChild(enlace);
+            enlace.click();
+            document.body.removeChild(enlace);
+            setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
 
-            // En celulares compatibles, abre el menú nativo para elegir WhatsApp con la imagen adjunta
-            if (navigator.canShare && navigator.canShare({ files: [archivoPng] })) {
-              navigator.share({
-                files: [archivoPng],
-                title: "Consulta de Cierre",
-                text: consultaTexto ? ("Detalle de cierre: " + consultaTexto) : "Detalle de cierre"
-              }).then(function() {
-                if (numeroLimpio) {
-                  window.open("https://wa.me/" + numeroLimpio + "?text=" + mensajeWa, "_blank");
-                }
-                estado.textContent = "Imagen lista para enviar por WhatsApp.";
-              }).catch(function() {
-                estado.textContent = "Envío cancelado.";
-              });
-            } else {
-              // Descarga el PNG y abre wa.me (con número si se ingresó)
-              const url = URL.createObjectURL(blob);
-              const enlace = document.createElement("a");
-              enlace.href = url;
-              enlace.download = nombreArchivo;
-              document.body.appendChild(enlace);
-              enlace.click();
-              document.body.removeChild(enlace);
-              setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
-
-              const waUrl = numeroLimpio
-                ? ("https://wa.me/" + numeroLimpio + "?text=" + mensajeWa)
-                : ("https://wa.me/?text=" + mensajeWa);
-              window.open(waUrl, "_blank");
-              estado.textContent = "Imagen descargada. Adjúntala en el chat de WhatsApp abierto.";
-            }
+            estado.textContent = "Imagen descargada: " + nombreArchivo;
+            document.getElementById("textoConfirmacionWa").textContent =
+              "Se descargó '" + nombreArchivo + "'. ¿Deseas abrir WhatsApp para enviarla?";
+            document.getElementById("confirmacionWa").style.display = "block";
           }, "image/png");
         })
         .catch(function(err) {
@@ -662,6 +702,7 @@
     function limpiar() {
       document.getElementById("txtBuscar").value = "";
       ocultarSugerencias();
+      ocultarConfirmacionWa();
       document.getElementById("resultados").innerHTML = "";
       document.getElementById("estado").textContent = "Escribe para filtrar o buscar.";
       document.getElementById("txtBuscar").focus();
