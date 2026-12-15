@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>Consulta Cierre</title>
+  <title>Consulta Cierres</title>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
     * { box-sizing: border-box; }
@@ -45,6 +45,32 @@
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+    .selector-mes-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .selector-mes-row label {
+      font-size: 13px;
+      font-weight: 700;
+      color: #334155;
+      white-space: nowrap;
+    }
+    select {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 15px;
+      font-weight: 600;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #f8fafc;
+      color: #0f172a;
+      outline: none;
+    }
+    select:focus {
+      border-color: #2563eb;
+      background: #ffffff;
     }
     .input-wrapper {
       position: relative;
@@ -128,6 +154,7 @@
       font-size: 13px;
       color: #475569;
       margin: 0 4px 10px 4px;
+      line-height: 1.4;
     }
     .tarjeta {
       background: #ffffff;
@@ -167,42 +194,79 @@
       white-space: nowrap;
     }
 
-    /* Rectángulos elegantes por tramo */
-    .rect-seccion {
+    /* Acordeones desplegables por tramo */
+    details.rect-seccion {
       border-radius: 10px;
       padding: 10px 12px;
       margin: 10px 0;
     }
-    .rect-prepago {
+    details.rect-prepago {
       background: #eff6ff;
       border: 1.5px solid #93c5fd;
     }
-    .rect-postpago {
+    details.rect-postpago {
       background: #eef2ff;
       border: 1.5px solid #a5b4fc;
     }
-    .rect-urm2 {
+    details.rect-urm2 {
       background: #faf5ff;
       border: 1.5px solid #d8b4fe;
     }
-    .rect-titulo {
+
+    summary.rect-titulo {
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       font-size: 12px;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.5px;
-      margin-bottom: 6px;
-      padding-bottom: 4px;
+      cursor: pointer;
+      user-select: none;
     }
-    .rect-prepago .rect-titulo {
+    summary.rect-titulo::-webkit-details-marker {
+      display: none;
+    }
+    details[open] > summary.rect-titulo {
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+    }
+    .icono-mas {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      font-size: 16px;
+      font-weight: 800;
+      line-height: 1;
+      background: rgba(255, 255, 255, 0.85);
+    }
+    .icono-mas::before {
+      content: "+";
+    }
+    details[open] > summary.rect-titulo .icono-mas::before {
+      content: "−";
+    }
+
+    .rect-prepago summary.rect-titulo {
       color: #1e40af;
+    }
+    .rect-prepago[open] > summary.rect-titulo {
       border-bottom: 1px solid #bfdbfe;
     }
-    .rect-postpago .rect-titulo {
+    .rect-postpago summary.rect-titulo {
       color: #3730a3;
+    }
+    .rect-postpago[open] > summary.rect-titulo {
       border-bottom: 1px solid #c7d2fe;
     }
-    .rect-urm2 .rect-titulo {
+    .rect-urm2 summary.rect-titulo {
       color: #6b21a8;
+    }
+    .rect-urm2[open] > summary.rect-titulo {
       border-bottom: 1px solid #e9d5ff;
     }
 
@@ -265,18 +329,26 @@
 <body>
   <div class="contenedor">
     <div class="cabecera">
-      <h1>Consulta de Cierre</h1>
-      <p>Busca por LEADER o NOMBRE (hoja: cierre)</p>
+      <h1>Consulta de Cierres</h1>
+      <p id="subtituloHoja">Selecciona el mes y busca por LEADER o NOMBRE</p>
     </div>
 
     <div class="buscador-box">
       <div class="fila-input">
+        <div class="selector-mes-row">
+          <label for="selMes">Mes / Pestaña:</label>
+          <select id="selMes" onchange="cambiarMes()">
+            <option value="ENERO">ENERO</option>
+          </select>
+        </div>
+
         <div class="input-wrapper">
           <input id="txtBuscar" type="text" autocomplete="off" placeholder="Escribe LEADER o NOMBRE..."
                  oninput="filtrarSugerencias()"
                  onkeydown="if(event.key==='Enter'){ ocultarSugerencias(); buscar(); }">
           <div id="listaSugerencias" class="sugerencias"></div>
         </div>
+
         <div class="botones">
           <button type="button" class="btn-buscar" onclick="ocultarSugerencias(); buscar();">Buscar</button>
           <button type="button" class="btn-limpiar" onclick="limpiar()">Limpiar</button>
@@ -285,7 +357,7 @@
       </div>
     </div>
 
-    <div id="estado" class="estado">Cargando catálogo de líderes...</div>
+    <div id="estado" class="estado">Cargando meses disponibles...</div>
     <div id="resultados"></div>
   </div>
 
@@ -300,22 +372,77 @@
         return;
       }
 
-      const params = { accion: "lista" };
-      const onOk = function(resp) {
+      llamarApi({ accion: "hojas" }, function(resp) {
+        const sel = document.getElementById("selMes");
+        if (resp && resp.ok && resp.hojas && resp.hojas.length) {
+          const creadas = new Set((resp.hojasCreadas || []).map(h => h.toUpperCase()));
+          sel.innerHTML = "";
+          resp.hojas.forEach(function(h) {
+            const opt = document.createElement("option");
+            opt.value = h;
+            const existe = creadas.has(h.toUpperCase());
+            opt.textContent = existe ? h : (h + " (Pendiente)");
+            if (h === resp.defaultHoja) opt.selected = true;
+            sel.appendChild(opt);
+          });
+        }
+        actualizarSubtituloHoja();
+        cargarCatalogoMesActual();
+      }, function() {
+        actualizarSubtituloHoja();
+        cargarCatalogoMesActual();
+      });
+    };
+
+    function obtenerHojaSeleccionada() {
+      return document.getElementById("selMes").value || "ENERO";
+    }
+
+    function actualizarSubtituloHoja() {
+      const hoja = obtenerHojaSeleccionada();
+      document.getElementById("subtituloHoja").textContent = "Busca por LEADER o NOMBRE (pestaña: " + hoja + ")";
+    }
+
+    function cambiarMes() {
+      actualizarSubtituloHoja();
+      ocultarSugerencias();
+      cargarCatalogoMesActual();
+
+      const terminoActual = document.getElementById("txtBuscar").value.trim();
+      if (terminoActual) {
+        buscar();
+      } else {
+        document.getElementById("resultados").innerHTML = "";
+      }
+    }
+
+    function cargarCatalogoMesActual() {
+      const hoja = obtenerHojaSeleccionada();
+      document.getElementById("estado").textContent = "Verificando pestaña " + hoja + "...";
+
+      llamarApi({ accion: "lista", hoja: hoja }, function(resp) {
         if (resp && resp.ok && resp.lista) {
           catalogoLideres = resp.lista;
-          document.getElementById("estado").textContent = "Listo (" + catalogoLideres.length + " registros). Escribe para filtrar.";
+          if (!document.getElementById("txtBuscar").value.trim()) {
+            document.getElementById("estado").textContent =
+              "Listo (" + catalogoLideres.length + " registros en " + (resp.hojaReal || hoja) + "). Escribe para filtrar.";
+          }
         } else {
-          document.getElementById("estado").textContent = "Ingresa un LEADER o NOMBRE y pulsa Buscar.";
+          catalogoLideres = [];
+          document.getElementById("resultados").innerHTML = "";
+          document.getElementById("estado").textContent =
+            (resp && resp.mensaje) ? resp.mensaje : ("Esperando creación de la pestaña " + hoja + "...");
         }
-      };
-      const onErr = function() {
-        document.getElementById("estado").textContent = "Ingresa un LEADER o NOMBRE y pulsa Buscar.";
-      };
+      }, function() {
+        catalogoLideres = [];
+        document.getElementById("estado").textContent = "No se pudo verificar la pestaña " + hoja + ".";
+      });
+    }
 
-      if (USAR_JSONP) consultarJSONP(params, onOk, onErr);
-      else consultarFetch(params, onOk, onErr);
-    };
+    function llamarApi(paramsObj, onOk, onErr) {
+      if (USAR_JSONP) consultarJSONP(paramsObj, onOk, onErr);
+      else consultarFetch(paramsObj, onOk, onErr);
+    }
 
     function filtrarSugerencias() {
       const texto = document.getElementById("txtBuscar").value.trim().toLowerCase();
@@ -370,15 +497,14 @@
 
     function buscar() {
       const termino = document.getElementById("txtBuscar").value;
+      const hoja = obtenerHojaSeleccionada();
       const estado = document.getElementById("estado");
       const cont = document.getElementById("resultados");
 
       cont.innerHTML = "";
-      estado.textContent = "Consultando detalles...";
+      estado.textContent = "Consultando detalles en " + hoja + "...";
 
-      const params = { accion: "buscar", q: termino };
-      if (USAR_JSONP) consultarJSONP(params, manejarRespuesta, manejarError);
-      else consultarFetch(params, manejarRespuesta, manejarError);
+      llamarApi({ accion: "buscar", q: termino, hoja: hoja }, manejarRespuesta, manejarError);
     }
 
     function descargarImagen() {
@@ -396,6 +522,7 @@
       }
 
       const consultaTexto = String(document.getElementById("txtBuscar").value || "").trim();
+      const hojaTexto = obtenerHojaSeleccionada().replace(/[^a-zA-Z0-9_-]/g, "_");
       estado.textContent = "Generando imagen...";
 
       html2canvas(objetivo, { scale: 2, backgroundColor: "#f1f5f9", useCORS: true })
@@ -406,7 +533,7 @@
               return;
             }
 
-            const nombreArchivo = "cierre_" + (consultaTexto ? consultaTexto.replace(/[^a-zA-Z0-9_-]/g, "_") : "resultado") + ".png";
+            const nombreArchivo = hojaTexto + "_" + (consultaTexto ? consultaTexto.replace(/[^a-zA-Z0-9_-]/g, "_") : "resultado") + ".png";
             const url = URL.createObjectURL(blob);
             const enlace = document.createElement("a");
             enlace.href = url;
@@ -509,7 +636,7 @@
       while (i < campos.length) {
         const etq = normEtiqueta(campos[i].etiqueta);
 
-        // 1. Rectángulo PREPAGO: desde UR hasta TOTAL PREPAGO
+        // 1. Acordeón PREPAGO: desde UR hasta TOTAL PREPAGO
         if (etq === "UR") {
           let fin = i;
           while (fin < campos.length && normEtiqueta(campos[fin].etiqueta) !== "TOTAL PREPAGO") {
@@ -517,17 +644,17 @@
           }
           const hastaIdx = fin < campos.length ? fin : campos.length - 1;
 
-          html += '<div class="rect-seccion rect-prepago">' +
-            '<div class="rect-titulo">Prepago (UR a Total Prepago)</div>';
+          html += '<details class="rect-seccion rect-prepago">' +
+            '<summary class="rect-titulo"><span>Prepago (UR a Total Prepago)</span><span class="icono-mas"></span></summary>';
           for (let k = i; k <= hastaIdx; k++) {
             html += renderFilaCampo(campos[k]);
           }
-          html += '</div>';
+          html += '</details>';
           i = hastaIdx + 1;
           continue;
         }
 
-        // 2. Rectángulo POSTPAGO: desde OSS hasta TOTAL POSTPAGO
+        // 2. Acordeón POSTPAGO: desde OSS hasta TOTAL POSTPAGO
         if (etq === "OSS") {
           let fin = i;
           while (fin < campos.length && normEtiqueta(campos[fin].etiqueta) !== "TOTAL POSTPAGO") {
@@ -535,17 +662,17 @@
           }
           const hastaIdx = fin < campos.length ? fin : campos.length - 1;
 
-          html += '<div class="rect-seccion rect-postpago">' +
-            '<div class="rect-titulo">Postpago (OSS a Total Postpago)</div>';
+          html += '<details class="rect-seccion rect-postpago">' +
+            '<summary class="rect-titulo"><span>Postpago (OSS a Total Postpago)</span><span class="icono-mas"></span></summary>';
           for (let k = i; k <= hastaIdx; k++) {
             html += renderFilaCampo(campos[k]);
           }
-          html += '</div>';
+          html += '</details>';
           i = hastaIdx + 1;
           continue;
         }
 
-        // 3. Rectángulo URM2: desde URM2 hasta BONO URM2 (o BONO URM)
+        // 3. Acordeón URM2: desde URM2 hasta BONO URM2 (o BONO URM)
         if (etq === "URM2") {
           let fin = i;
           while (fin < campos.length) {
@@ -557,12 +684,12 @@
           }
           const hastaIdx = fin < campos.length ? fin : campos.length - 1;
 
-          html += '<div class="rect-seccion rect-urm2">' +
-            '<div class="rect-titulo">URM2 y Bono</div>';
+          html += '<details class="rect-seccion rect-urm2">' +
+            '<summary class="rect-titulo"><span>URM2 y Bono</span><span class="icono-mas"></span></summary>';
           for (let k = i; k <= hastaIdx; k++) {
             html += renderFilaCampo(campos[k]);
           }
-          html += '</div>';
+          html += '</details>';
           i = hastaIdx + 1;
           continue;
         }
@@ -593,6 +720,7 @@
 
         const encabezado = item.nombre || item.leader || ("Registro Fila " + item.fila);
         const subtexto = [
+          item.hoja ? ("Mes: " + item.hoja) : "",
           item.leader ? ("LEADER: " + item.leader) : "",
           "Fila " + item.fila
         ].filter(Boolean).join(" • ");
@@ -625,7 +753,7 @@
       document.getElementById("txtBuscar").value = "";
       ocultarSugerencias();
       document.getElementById("resultados").innerHTML = "";
-      document.getElementById("estado").textContent = "Escribe para filtrar o buscar.";
+      document.getElementById("estado").textContent = "Escribe para filtrar o buscar en " + obtenerHojaSeleccionada() + ".";
       document.getElementById("txtBuscar").focus();
     }
 
